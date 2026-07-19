@@ -1,0 +1,9 @@
+spring:
+  rabbitmq:
+    username: test
+    password: test
+
+bank:
+  customer-events:
+    consumer:
+      enabled: false

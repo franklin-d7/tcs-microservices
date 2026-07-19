@@ -1,0 +1,133 @@
+name: tcs-bank-foundation
+
+services:
+  customer-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: "${CUSTOMER_POSTGRES_USER:-customer_service}"
+      POSTGRES_PASSWORD: "${CUSTOMER_POSTGRES_PASSWORD:?Set CUSTOMER_POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: "${CUSTOMER_POSTGRES_DB:-customer_service}"
+    ports:
+      - "${CUSTOMER_POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - customer-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  account-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: "${ACCOUNT_POSTGRES_USER:-account_service}"
+      POSTGRES_PASSWORD: "${ACCOUNT_POSTGRES_PASSWORD:?Set ACCOUNT_POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: "${ACCOUNT_POSTGRES_DB:-account_service}"
+    ports:
+      - "${ACCOUNT_POSTGRES_HOST_PORT:-55433}:5432"
+    volumes:
+      - account-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-bank_messaging}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}"
+    ports:
+      - "${RABBITMQ_AMQP_HOST_PORT:-5673}:5672"
+      - "${RABBITMQ_MANAGEMENT_HOST_PORT:-15673}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  customer-service:
+    build:
+      context: .
+      dockerfile: customer-service/Dockerfile
+    image: tcs-customer-service:local
+    environment:
+      CUSTOMER_DATASOURCE_URL: "jdbc:postgresql://customer-postgres:5432/${CUSTOMER_POSTGRES_DB:-customer_service}"
+      CUSTOMER_DATASOURCE_USERNAME: "${CUSTOMER_POSTGRES_USER:-customer_service}"
+      CUSTOMER_DATASOURCE_PASSWORD: "${CUSTOMER_POSTGRES_PASSWORD:?Set CUSTOMER_POSTGRES_PASSWORD in .env}"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "${RABBITMQ_USER:-bank_messaging}"
+      RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}"
+      RABBITMQ_PUBLISHER_CONFIRM_TYPE: "${RABBITMQ_PUBLISHER_CONFIRM_TYPE:-correlated}"
+      RABBITMQ_PUBLISHER_RETURNS: "${RABBITMQ_PUBLISHER_RETURNS:-true}"
+      RABBITMQ_TEMPLATE_MANDATORY: "${RABBITMQ_TEMPLATE_MANDATORY:-true}"
+      CUSTOMER_EVENTS_EXCHANGE: "${CUSTOMER_EVENTS_EXCHANGE:-bank.customer.events}"
+      CUSTOMER_EVENTS_ROUTING_KEY: "${CUSTOMER_EVENTS_ROUTING_KEY:-customer.changed.v1}"
+      CUSTOMER_EVENTS_PUBLISHER_ENABLED: "${CUSTOMER_EVENTS_PUBLISHER_ENABLED:-true}"
+      CUSTOMER_EVENTS_PUBLISHER_BATCH_SIZE: "${CUSTOMER_EVENTS_PUBLISHER_BATCH_SIZE:-50}"
+      CUSTOMER_EVENTS_PUBLISHER_FIXED_DELAY: "${CUSTOMER_EVENTS_PUBLISHER_FIXED_DELAY:-PT1S}"
+      CUSTOMER_EVENTS_PUBLISHER_CONFIRM_TIMEOUT: "${CUSTOMER_EVENTS_PUBLISHER_CONFIRM_TIMEOUT:-PT5S}"
+    ports:
+      - "${CUSTOMER_SERVICE_HOST_PORT:-8081}:8081"
+    depends_on:
+      customer-postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error http://localhost:8081/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  account-service:
+    build:
+      context: .
+      dockerfile: account-service/Dockerfile
+    image: tcs-account-service:local
+    environment:
+      ACCOUNT_DATASOURCE_URL: "jdbc:postgresql://account-postgres:5432/${ACCOUNT_POSTGRES_DB:-account_service}"
+      ACCOUNT_DATASOURCE_USERNAME: "${ACCOUNT_POSTGRES_USER:-account_service}"
+      ACCOUNT_DATASOURCE_PASSWORD: "${ACCOUNT_POSTGRES_PASSWORD:?Set ACCOUNT_POSTGRES_PASSWORD in .env}"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "${RABBITMQ_USER:-bank_messaging}"
+      RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}"
+      CUSTOMER_EVENTS_EXCHANGE: "${CUSTOMER_EVENTS_EXCHANGE:-bank.customer.events}"
+      CUSTOMER_EVENTS_ROUTING_KEY: "${CUSTOMER_EVENTS_ROUTING_KEY:-customer.changed.v1}"
+      CUSTOMER_EVENTS_QUEUE: "${CUSTOMER_EVENTS_QUEUE:-account-service.customer.changed.v1}"
+      CUSTOMER_EVENTS_DLX: "${CUSTOMER_EVENTS_DLX:-bank.customer.events.dlx}"
+      CUSTOMER_EVENTS_DLQ: "${CUSTOMER_EVENTS_DLQ:-account-service.customer.changed.v1.dlq}"
+      CUSTOMER_EVENTS_DLQ_ROUTING_KEY: "${CUSTOMER_EVENTS_DLQ_ROUTING_KEY:-customer.changed.v1.dlq}"
+      CUSTOMER_EVENTS_CONSUMER_ENABLED: "${CUSTOMER_EVENTS_CONSUMER_ENABLED:-true}"
+      CUSTOMER_EVENTS_CONSUMER_RETRY_ENABLED: "${CUSTOMER_EVENTS_CONSUMER_RETRY_ENABLED:-true}"
+      CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_ATTEMPTS: "${CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_ATTEMPTS:-3}"
+      CUSTOMER_EVENTS_CONSUMER_RETRY_INITIAL_INTERVAL: "${CUSTOMER_EVENTS_CONSUMER_RETRY_INITIAL_INTERVAL:-1s}"
+      CUSTOMER_EVENTS_CONSUMER_RETRY_MULTIPLIER: "${CUSTOMER_EVENTS_CONSUMER_RETRY_MULTIPLIER:-2.0}"
+      CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_INTERVAL: "${CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_INTERVAL:-5s}"
+    ports:
+      - "${ACCOUNT_SERVICE_HOST_PORT:-8082}:8082"
+    depends_on:
+      account-postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --show-error http://localhost:8082/actuator/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  customer-postgres-data:
+  account-postgres-data:
+  rabbitmq-data:

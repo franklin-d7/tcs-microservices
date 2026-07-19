@@ -1,0 +1,746 @@
+{
+  "info": {
+    "_postman_id": "a3e7bd20-51d2-4e3b-8c4f-59f2c13e1c8b",
+    "name": "Bank Services",
+    "description": "Import this collection and run requests in order. Customer creation captures customerIdentifier as customerId for account creation. A 503 from account creation is an expected temporary state while RabbitMQ projects the customer. In Collection Runner, Create account retries up to projectionRetryLimit attempts; configure the Runner delay to at least Retry-After (normally one second). Manual sends expose projectionRetryRequired and can be retried after the stated delay. The sample password is intentionally local-only and not a real secret.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "customerBaseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "accountBaseUrl",
+      "value": "http://localhost:8082",
+      "type": "string"
+    },
+    {
+      "key": "samplePassword",
+      "value": "local-demo-password",
+      "type": "string"
+    },
+    {
+      "key": "runSuffix",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerInternalId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accountId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "depositMovementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "withdrawalMovementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "movementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "replacementMovementId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "projectionRetryRequired",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "projectionRetryCount",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "projectionRetryLimit",
+      "value": "5",
+      "type": "string"
+    },
+    {
+      "key": "reportFrom",
+      "value": "2020-01-01",
+      "type": "string"
+    },
+    {
+      "key": "reportTo",
+      "value": "2100-12-31",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Customer service health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer service is UP\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql(\"UP\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{customerBaseUrl}}/actuator/health",
+            "description": "Checks the customer-service actuator endpoint."
+          }
+        },
+        {
+          "name": "Account service health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Account service is UP\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().status).to.eql(\"UP\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/actuator/health",
+            "description": "Checks the account-service actuator endpoint."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer lifecycle",
+      "item": [
+        {
+          "name": "Create customer",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000000)}`;",
+                  "pm.collectionVariables.set(\"runSuffix\", suffix);",
+                  "pm.collectionVariables.set(\"customerInternalId\", \"\");",
+                  "pm.collectionVariables.set(\"customerId\", \"\");",
+                  "pm.collectionVariables.set(\"accountId\", \"\");",
+                  "pm.collectionVariables.set(\"depositMovementId\", \"\");",
+                  "pm.collectionVariables.set(\"withdrawalMovementId\", \"\");",
+                  "pm.collectionVariables.set(\"movementId\", \"\");",
+                  "pm.collectionVariables.set(\"replacementMovementId\", \"\");",
+                  "pm.collectionVariables.set(\"projectionRetryRequired\", \"false\");",
+                  "pm.collectionVariables.set(\"projectionRetryCount\", \"0\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer is created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const customer = pm.response.json();",
+                  "pm.test(\"Response contains both customer identifiers\", function () {",
+                  "    pm.expect(customer.id).to.be.a(\"string\");",
+                  "    pm.expect(customer.customerIdentifier).to.be.a(\"string\");",
+                  "});",
+                  "pm.collectionVariables.set(\"customerInternalId\", customer.id);",
+                  "pm.collectionVariables.set(\"customerId\", customer.customerIdentifier);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Demo {{runSuffix}}\",\n  \"gender\": \"UNSPECIFIED\",\n  \"age\": 30,\n  \"identification\": \"postman-{{runSuffix}}\",\n  \"address\": \"1 Local Test Street\",\n  \"phone\": \"555-0100\",\n  \"password\": \"{{samplePassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{customerBaseUrl}}/api/v1/customers",
+            "description": "Captures id as customerInternalId and customerIdentifier as customerId. customerId is the canonical value required by account-service."
+          }
+        },
+        {
+          "name": "Get customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer is returned\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"customerInternalId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{customerBaseUrl}}/api/v1/customers/{{customerInternalId}}"
+          }
+        },
+        {
+          "name": "List customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customers are listed\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const customers = pm.response.json();",
+                  "    pm.expect(customers.some(function (customer) { return customer.id === pm.collectionVariables.get(\"customerInternalId\"); })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{customerBaseUrl}}/api/v1/customers"
+          }
+        },
+        {
+          "name": "Update customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer is updated\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().name).to.eql(`Postman Updated ${pm.collectionVariables.get(\"runSuffix\")}`);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Updated {{runSuffix}}\",\n  \"gender\": \"UNSPECIFIED\",\n  \"age\": 31,\n  \"identification\": \"postman-{{runSuffix}}\",\n  \"address\": \"2 Local Test Street\",\n  \"phone\": \"555-0101\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{customerBaseUrl}}/api/v1/customers/{{customerInternalId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accounts and movements",
+      "item": [
+        {
+          "name": "Create account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const status = pm.response.code;",
+                  "const retryCount = Number(pm.collectionVariables.get(\"projectionRetryCount\") || \"0\");",
+                  "const retryLimit = Number(pm.collectionVariables.get(\"projectionRetryLimit\") || \"5\");",
+                  "pm.test(\"Account creation returns 201 or a retryable 503\", function () {",
+                  "    pm.expect(status).to.be.oneOf([201, 503]);",
+                  "});",
+                  "if (status === 503) {",
+                  "    const attempt = retryCount + 1;",
+                  "    const problem = pm.response.json();",
+                  "    pm.test(\"503 identifies the pending customer projection\", function () {",
+                  "        pm.expect(problem.code).to.eql(\"CUSTOMER_PROJECTION_NOT_READY\");",
+                  "    });",
+                  "    pm.test(\"503 provides a one second retry hint\", function () {",
+                  "        pm.expect(pm.response.headers.get(\"Retry-After\")).to.eql(\"1\");",
+                  "    });",
+                  "    pm.collectionVariables.set(\"projectionRetryRequired\", \"true\");",
+                  "    pm.collectionVariables.set(\"projectionRetryCount\", String(attempt));",
+                  "    if (attempt < retryLimit) {",
+                  "        console.warn(`Customer projection is not ready. Attempt ${attempt} of ${retryLimit}; Collection Runner retries after its configured delay.`);",
+                  "        postman.setNextRequest(pm.info.requestName);",
+                  "    } else {",
+                  "        pm.test(\"Customer projection becomes ready within the configured retry limit\", function () {",
+                  "            pm.expect(attempt, `Customer projection was still unavailable after ${attempt} attempts.`).to.be.below(retryLimit);",
+                  "        });",
+                  "        postman.setNextRequest(null);",
+                  "    }",
+                  "} else if (status === 201) {",
+                  "    const account = pm.response.json();",
+                  "    pm.test(\"Created account belongs to the captured customerId\", function () {",
+                  "        pm.expect(account.customerId).to.eql(pm.collectionVariables.get(\"customerId\"));",
+                  "    });",
+                  "    pm.collectionVariables.set(\"accountId\", account.id);",
+                  "    pm.collectionVariables.set(\"projectionRetryRequired\", \"false\");",
+                  "    pm.collectionVariables.set(\"projectionRetryCount\", \"0\");",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{customerId}}\",\n  \"accountNumber\": \"POSTMAN-{{runSuffix}}\",\n  \"accountType\": \"SAVINGS\",\n  \"initialBalance\": 100.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/accounts",
+            "description": "Uses customerId captured from customerIdentifier. A 503 is valid while the asynchronous customer projection is still arriving. Collection Runner retries up to projectionRetryLimit attempts; configure a delay of at least Retry-After. Manual use records projectionRetryRequired and must be retried after the stated delay."
+          }
+        },
+        {
+          "name": "Get account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Account is returned\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"accountId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/accounts/{{accountId}}"
+          }
+        },
+        {
+          "name": "List accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Accounts are listed\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const accounts = pm.response.json();",
+                  "    pm.expect(accounts.some(function (account) { return account.id === pm.collectionVariables.get(\"accountId\"); })).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/accounts"
+          }
+        },
+        {
+          "name": "Update account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Account is updated\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().accountNumber).to.eql(`POSTMAN-UPDATED-${pm.collectionVariables.get(\"runSuffix\")}`);",
+                  "    pm.expect(pm.response.json().accountType).to.eql(\"CHECKING\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountNumber\": \"POSTMAN-UPDATED-{{runSuffix}}\",\n  \"accountType\": \"CHECKING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/accounts/{{accountId}}"
+          }
+        },
+        {
+          "name": "Create deposit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Deposit is booked\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().type).to.eql(\"CREDIT\");",
+                  "});",
+                  "pm.collectionVariables.set(\"depositMovementId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId}}\",\n  \"value\": 50.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/movements"
+          }
+        },
+        {
+          "name": "Create withdrawal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Withdrawal is booked\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().type).to.eql(\"DEBIT\");",
+                  "});",
+                  "const movement = pm.response.json();",
+                  "pm.collectionVariables.set(\"withdrawalMovementId\", movement.id);",
+                  "pm.collectionVariables.set(\"movementId\", movement.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId}}\",\n  \"value\": -25.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/movements"
+          }
+        },
+        {
+          "name": "Get movement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Movement is returned\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"movementId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/movements/{{movementId}}"
+          }
+        },
+        {
+          "name": "Update withdrawal movement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Movement is replaced through a compensation\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().value).to.eql(-20);",
+                  "    pm.expect(pm.response.json().kind).to.eql(\"TRANSACTION\");",
+                  "});",
+                  "const replacement = pm.response.json();",
+                  "pm.collectionVariables.set(\"replacementMovementId\", replacement.id);",
+                  "pm.collectionVariables.set(\"movementId\", replacement.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": -20.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/movements/{{movementId}}",
+            "description": "PUT reverses the original movement and returns the replacement movement. The replacement ID becomes movementId for the remaining requests."
+          }
+        },
+        {
+          "name": "Reject withdrawal with insufficient funds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Insufficient funds returns the required business error\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const problem = pm.response.json();",
+                  "    pm.expect(problem.code).to.eql(\"INSUFFICIENT_FUNDS\");",
+                  "    pm.expect(problem.detail).to.eql(\"Saldo no disponible\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId}}\",\n  \"value\": -1000.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{accountBaseUrl}}/api/v1/movements"
+          }
+        },
+        {
+          "name": "List movements for account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Movements are listed\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/movements?accountId={{accountId}}"
+          }
+        },
+        {
+          "name": "Reverse withdrawal movement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Movement is audit-preservingly reversed\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/movements/{{movementId}}",
+            "description": "DELETE creates a compensating reversal; it does not physically delete financial history."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports and cleanup",
+      "item": [
+        {
+          "name": "Customer account report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer report is returned in UTC\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const report = pm.response.json();",
+                  "    pm.expect(report.customerId).to.eql(pm.collectionVariables.get(\"customerId\"));",
+                  "    pm.expect(report.timeZone).to.eql(\"UTC\");",
+                  "    pm.expect(report.accounts).to.be.an(\"array\");",
+                  "    pm.expect(report.accounts).to.not.be.empty;",
+                  "    pm.expect(report.accounts[0].openingBalance).to.be.a(\"number\");",
+                  "    pm.expect(report.accounts[0].closingBalance).to.be.a(\"number\");",
+                  "    pm.expect(report.accounts[0].balance).to.eql(report.accounts[0].closingBalance);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/reports?customerId={{customerId}}&from={{reportFrom}}&to={{reportTo}}",
+            "description": "The inclusive report range defaults to a broad test range and can be narrowed through reportFrom and reportTo."
+          }
+        },
+        {
+          "name": "Deactivate account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Account is logically deactivated\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{accountBaseUrl}}/api/v1/accounts/{{accountId}}",
+            "description": "Run after financial operations. Deactivation preserves the account and its audit history."
+          }
+        },
+        {
+          "name": "Deactivate customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Customer is logically deactivated\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{customerBaseUrl}}/api/v1/customers/{{customerInternalId}}",
+            "description": "Run this last. It is a logical deactivation that preserves customer history."
+          }
+        }
+      ]
+    }
+  ]
+}

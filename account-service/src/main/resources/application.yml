@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: account-service
+  datasource:
+    url: ${ACCOUNT_DATASOURCE_URL}
+    username: ${ACCOUNT_DATASOURCE_USERNAME}
+    password: ${ACCOUNT_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USER:bank_messaging}
+    password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: ${CUSTOMER_EVENTS_CONSUMER_RETRY_ENABLED:true}
+          max-attempts: ${CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_ATTEMPTS:3}
+          initial-interval: ${CUSTOMER_EVENTS_CONSUMER_RETRY_INITIAL_INTERVAL:1s}
+          multiplier: ${CUSTOMER_EVENTS_CONSUMER_RETRY_MULTIPLIER:2.0}
+          max-interval: ${CUSTOMER_EVENTS_CONSUMER_RETRY_MAX_INTERVAL:5s}
+
+bank:
+  customer-events:
+    exchange: ${CUSTOMER_EVENTS_EXCHANGE:bank.customer.events}
+    routing-key: ${CUSTOMER_EVENTS_ROUTING_KEY:customer.changed.v1}
+    queue: ${CUSTOMER_EVENTS_QUEUE:account-service.customer.changed.v1}
+    dead-letter-exchange: ${CUSTOMER_EVENTS_DLX:bank.customer.events.dlx}
+    dead-letter-queue: ${CUSTOMER_EVENTS_DLQ:account-service.customer.changed.v1.dlq}
+    dead-letter-routing-key: ${CUSTOMER_EVENTS_DLQ_ROUTING_KEY:customer.changed.v1.dlq}
+    consumer:
+      enabled: ${CUSTOMER_EVENTS_CONSUMER_ENABLED:true}
+
+server:
+  port: ${ACCOUNT_SERVICE_PORT:8082}
+
+logging:
+  level:
+    web: DEBUG  
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

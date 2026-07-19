@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: customer-service
+  datasource:
+    url: ${CUSTOMER_DATASOURCE_URL}
+    username: ${CUSTOMER_DATASOURCE_USERNAME}
+    password: ${CUSTOMER_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USER:bank_messaging}
+    password: ${RABBITMQ_PASSWORD}
+    publisher-confirm-type: ${RABBITMQ_PUBLISHER_CONFIRM_TYPE:correlated}
+    publisher-returns: ${RABBITMQ_PUBLISHER_RETURNS:true}
+    template:
+      mandatory: ${RABBITMQ_TEMPLATE_MANDATORY:true}
+
+bank:
+  customer-events:
+    exchange: ${CUSTOMER_EVENTS_EXCHANGE:bank.customer.events}
+    routing-key: ${CUSTOMER_EVENTS_ROUTING_KEY:customer.changed.v1}
+    publisher:
+      enabled: ${CUSTOMER_EVENTS_PUBLISHER_ENABLED:true}
+      batch-size: ${CUSTOMER_EVENTS_PUBLISHER_BATCH_SIZE:50}
+      fixed-delay: ${CUSTOMER_EVENTS_PUBLISHER_FIXED_DELAY:PT1S}
+      confirm-timeout: ${CUSTOMER_EVENTS_PUBLISHER_CONFIRM_TIMEOUT:PT5S}
+
+server:
+  port: ${CUSTOMER_SERVICE_PORT:8081}
+
+logging:
+  level:
+    web: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

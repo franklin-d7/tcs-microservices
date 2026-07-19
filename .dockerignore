@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+**/target/
+**/.idea/
+**/.vscode/
+**/*.iml
+**/*.log
+.DS_Store
+.atl/
+.github/
+docs/
+postman/
+BaseDatos.sql
+README.md
